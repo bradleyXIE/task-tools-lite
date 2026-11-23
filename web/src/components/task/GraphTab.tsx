@@ -7,7 +7,8 @@ import "@xyflow/react/dist/style.css";
 import { memo, useCallback, useMemo, useState } from "react";
 import { api } from "@/lib/api";
 import { usePoll } from "@/lib/usePoll";
-import type { GraphNode, Task } from "@/lib/types";
+import type { GraphNode, MentionKind, Task } from "@/lib/types";
+import { AskButton } from "../chat/ChatBridge";
 import { Markdown } from "../Markdown";
 import { Button, Card, Empty, ErrorNote, Loading } from "../ui";
 import { layoutGraph, SIZE } from "./graphLayout";
@@ -78,7 +79,7 @@ export function GraphTab({ task }: { task: Task }) {
   if (g.data.nodes.length <= 1 && !g.data.edges.length) return <Card><Empty>Nothing to graph yet.</Empty></Card>;
 
   return (
-    <div className="space-y-3">
+    <div className="flex min-h-0 flex-1 flex-col gap-3">
       <ErrorNote message={g.error} />
       {g.data.truncated && (
         <p className="rounded-md bg-amber-500/10 px-3 py-2 text-xs text-amber-700 dark:text-amber-300">
@@ -86,8 +87,8 @@ export function GraphTab({ task }: { task: Task }) {
         </p>
       )}
       <Legend />
-      <div className="grid gap-3 lg:grid-cols-[minmax(0,1fr)_22rem]">
-        <div className="relative h-[34rem] overflow-hidden rounded-lg border border-line bg-surface" role="region" aria-label="Process graph">
+      <div className="grid min-h-0 flex-1 gap-3 lg:grid-cols-[minmax(0,1fr)_22rem] lg:grid-rows-[minmax(0,1fr)]">
+        <div className="relative h-[28rem] overflow-hidden lg:h-auto rounded-lg border border-line bg-surface" role="region" aria-label="Process graph">
           <ReactFlowProvider>
             <ReactFlow
               nodes={laid.nodes}
@@ -144,6 +145,9 @@ function Legend() {
 }
 
 const MD_KEYS = ["text", "report", "evidence", "summary", "detail"];
+/** Node types the chat can reference (node ids look like `finding:12`). */
+const ASKABLE: Partial<Record<GraphNode["type"], MentionKind>> = { goal: "goal", finding: "finding", fact: "fact", asset: "asset" };
+const isRecordId = (v: unknown): v is string => typeof v === "string" && /^\d+$/.test(v);
 
 function Detail({ node, onClose }: { node: GraphNode | null; onClose: () => void }) {
   if (!node) {
@@ -152,8 +156,10 @@ function Detail({ node, onClose }: { node: GraphNode | null; onClose: () => void
   const d = node.data ?? {};
   const tools = Array.isArray(d.tools) ? (d.tools as ToolRowData[]) : [];
   const rest = Object.entries(d).filter(([k, v]) => k !== "tools" && !MD_KEYS.includes(k) && !k.endsWith("_tokens") && v !== "" && v != null);
+  const askKind = ASKABLE[node.type];
+  const askId = node.id.split(":")[1];
   return (
-    <Card className="max-h-[34rem] space-y-3 overflow-y-auto">
+    <Card className="max-h-[28rem] space-y-3 overflow-y-auto lg:max-h-none">
       <div className="flex items-start gap-2">
         <div className="min-w-0 flex-1">
           <div className="text-[11px] uppercase tracking-wide text-muted">
@@ -161,6 +167,7 @@ function Detail({ node, onClose }: { node: GraphNode | null; onClose: () => void
           </div>
           <h3 className="break-words text-sm font-semibold">{node.label}</h3>
         </div>
+        {askKind && isRecordId(askId) && <AskButton kind={askKind} id={askId} label={node.label} />}
         <Button className="!px-2 !py-0.5 text-xs" onClick={onClose} aria-label="Close details">×</Button>
       </div>
       {node.type === "finding" && typeof d.severity === "string" && <SeverityBadge severity={d.severity} />}
@@ -183,7 +190,7 @@ function Detail({ node, onClose }: { node: GraphNode | null; onClose: () => void
       {tools.length > 0 && (
         <div>
           <div className="mb-1 text-[11px] font-medium uppercase tracking-wide text-muted">Tool calls</div>
-          <ul className="space-y-1.5">{tools.map((t, i) => <ToolRow key={t.id ?? i} t={t} />)}</ul>
+          <ul className="space-y-1.5">{tools.map((t, i) => <ToolRow key={t.id ?? i} t={{ ...t, askable: isRecordId(t.id) }} />)}</ul>
         </div>
       )}
     </Card>

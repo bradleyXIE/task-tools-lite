@@ -1,9 +1,9 @@
 "use client";
 import { useState, type ReactNode } from "react";
-import { pretty } from "@/lib/format";
+import { fmtTokens, pretty } from "@/lib/format";
+import { AskButton } from "../chat/ChatBridge";
 
-export const fmtTokens = (n: number) =>
-  n >= 1_000_000 ? `${(n / 1_000_000).toFixed(1)}M` : n >= 10_000 ? `${Math.round(n / 1000)}k` : n >= 1000 ? `${(n / 1000).toFixed(1)}k` : String(n);
+export { fmtTokens };
 
 export function Stat({ k, v }: { k: string; v: ReactNode }) {
   return <div><dt className="text-muted">{k}</dt><dd className="mt-0.5 font-medium">{v}</dd></div>;
@@ -69,9 +69,10 @@ export function outputOk(output: unknown, kind?: string): boolean {
   return true;
 }
 
-export interface ToolRowData { id: string; name: string; ok: boolean; input: unknown; output: unknown }
+/** `askable`: the row is a `tool_call` task event, so the chat can reference it (`event#<id>`). */
+export interface ToolRowData { id: string; name: string; ok: boolean; input: unknown; output: unknown; askable?: boolean }
 
-/** Tool call row, click to expand input/output. */
+/** Tool call row, click to expand input/output; with an "Ask" button when the call can be referenced in the chat. */
 export function ToolRow({ t, open: openProp, onToggle }: { t: ToolRowData; open?: boolean; onToggle?: () => void }) {
   const [local, setLocal] = useState(false);
   const open = openProp ?? local;
@@ -79,19 +80,22 @@ export function ToolRow({ t, open: openProp, onToggle }: { t: ToolRowData; open?
   const sum = inputSummary(t.input);
   return (
     <li className="rounded-md border border-line">
-      <button
-        type="button"
-        aria-expanded={open}
-        onClick={toggle}
-        className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-xs hover:bg-line/30"
-      >
-        <span className={`font-semibold ${t.ok ? "text-emerald-600 dark:text-emerald-400" : "text-red-600 dark:text-red-400"}`}>
-          <span aria-hidden>{t.ok ? "✓" : "✗"}</span><span className="sr-only">{t.ok ? "succeeded" : "failed"}</span>
-        </span>
-        <code className="shrink-0 font-semibold">{t.name}</code>
-        <span className="min-w-0 flex-1 truncate font-mono text-muted">{sum}</span>
-        <span aria-hidden className={`text-muted transition-transform ${open ? "rotate-90" : ""}`}>▸</span>
-      </button>
+      <div className="flex items-center">
+        <button
+          type="button"
+          aria-expanded={open}
+          onClick={toggle}
+          className="flex min-w-0 flex-1 items-center gap-2 rounded-md px-2 py-1.5 text-left text-xs hover:bg-line/30"
+        >
+          <span className={`font-semibold ${t.ok ? "text-emerald-600 dark:text-emerald-400" : "text-red-600 dark:text-red-400"}`}>
+            <span aria-hidden>{t.ok ? "✓" : "✗"}</span><span className="sr-only">{t.ok ? "succeeded" : "failed"}</span>
+          </span>
+          <code className="shrink-0 font-semibold">{t.name}</code>
+          <span className="min-w-0 flex-1 truncate font-mono text-muted">{sum}</span>
+          <span aria-hidden className={`text-muted transition-transform ${open ? "rotate-90" : ""}`}>▸</span>
+        </button>
+        {t.askable && <AskButton kind="event" id={t.id} label={`${t.name} ${sum}`.trim().slice(0, 60)} className="mr-1.5" />}
+      </div>
       {open && (
         <div className="border-t border-line px-2 pb-2">
           <JsonBlock label="input" v={t.input} />

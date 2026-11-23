@@ -4,6 +4,7 @@ import { api } from "@/lib/api";
 import { time } from "@/lib/format";
 import { usePoll } from "@/lib/usePoll";
 import type { Task } from "@/lib/types";
+import { AskButton } from "../chat/ChatBridge";
 import { Markdown } from "../Markdown";
 import { Card, Empty, ErrorNote, Loading } from "../ui";
 import { Disclosure, SeverityBadge } from "./shared";
@@ -63,6 +64,7 @@ function FindingList({ items }: { items: import("@/lib/types").Finding[] }) {
               <h3 className="min-w-0 break-words text-sm font-semibold">{f.name}</h3>
               {f.vulnclass && <span className="rounded bg-line/60 px-1.5 py-0.5 text-xs text-muted">{f.vulnclass}</span>}
               <span className="ml-auto text-xs text-muted">{f.status} · {time(f.created_at)}</span>
+              <AskButton kind="finding" id={f.id} label={f.name} />
             </div>
             {f.summary && <p className="text-sm">{f.summary}</p>}
             {f.evidence && (
@@ -88,6 +90,7 @@ function FactList({ items }: { items: import("@/lib/types").Fact[] }) {
             <div className="flex flex-wrap items-center gap-2">
               <h3 className="min-w-0 break-words text-sm font-medium">{f.summary}</h3>
               <span className="ml-auto text-xs text-muted">{f.status} · {time(f.created_at)}</span>
+              <AskButton kind="fact" id={f.id} label={f.summary} />
             </div>
             {f.detail && <Disclosure label="Detail"><div className="rounded-md border border-line bg-bg p-3"><Markdown className="prose-md-sm">{f.detail}</Markdown></div></Disclosure>}
           </Card>
@@ -104,7 +107,7 @@ function AssetTable({ items }: { items: import("@/lib/types").Asset[] }) {
       <table className="w-full min-w-[32rem] text-left text-sm">
         <caption className="sr-only">Assets</caption>
         <thead className="border-b border-line text-xs text-muted">
-          <tr><th scope="col" className="px-3 py-2 font-medium">Type</th><th scope="col" className="px-3 py-2 font-medium">Value</th><th scope="col" className="px-3 py-2 font-medium">Tested</th><th scope="col" className="px-3 py-2 font-medium">Attributes</th></tr>
+          <tr><th scope="col" className="px-3 py-2 font-medium">Type</th><th scope="col" className="px-3 py-2 font-medium">Value</th><th scope="col" className="px-3 py-2 font-medium">Tested</th><th scope="col" className="px-3 py-2 font-medium">Attributes</th><th scope="col" className="px-3 py-2"><span className="sr-only">Actions</span></th></tr>
         </thead>
         <tbody>
           {items.map((a) => (
@@ -113,6 +116,7 @@ function AssetTable({ items }: { items: import("@/lib/types").Asset[] }) {
               <td className="break-all px-3 py-2 font-mono text-xs">{a.value}</td>
               <td className="px-3 py-2">{a.tested ? <span className="text-emerald-600 dark:text-emerald-400"><span aria-hidden>✓</span> tested</span> : <span className="text-muted"><span aria-hidden>○</span> untested</span>}</td>
               <td className="break-all px-3 py-2 font-mono text-xs text-muted">{a.attrs && Object.keys(a.attrs).length ? JSON.stringify(a.attrs) : ""}</td>
+              <td className="px-3 py-2 text-right"><AskButton kind="asset" id={a.id} label={`${a.type}:${a.value}`} /></td>
             </tr>
           ))}
         </tbody>

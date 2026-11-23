@@ -123,3 +123,57 @@ ALTER TABLE task_goals  ADD COLUMN IF NOT EXISTS report TEXT NOT NULL DEFAULT ''
 ALTER TABLE tasks       ADD COLUMN IF NOT EXISTS summary_report TEXT NOT NULL DEFAULT '';
 ALTER TABLE task_events ADD COLUMN IF NOT EXISTS run_no INT;
 ALTER TABLE task_events ADD COLUMN IF NOT EXISTS step INT;
+
+-- ===== Contract 4: review chat (sessions + messages) =====
+CREATE TABLE IF NOT EXISTS chat_sessions (
+  id BIGSERIAL PRIMARY KEY,
+  task_id BIGINT NOT NULL REFERENCES tasks(id) ON DELETE CASCADE,
+  seq INT NOT NULL,                              -- 1-based per task, allocated as MAX(seq)+1
+  title TEXT NOT NULL DEFAULT '',
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  UNIQUE (task_id, seq)
+);
+CREATE TABLE IF NOT EXISTS chat_messages (
+  id BIGSERIAL PRIMARY KEY,
+  session_id BIGINT NOT NULL REFERENCES chat_sessions(id) ON DELETE CASCADE,
+  task_id BIGINT NOT NULL REFERENCES tasks(id) ON DELETE CASCADE,
+  turn INT NOT NULL,                             -- 1-based per session; one user message starts a turn
+  step INT,                                      -- 1-based LLM call index inside the turn; NULL for user rows
+  kind TEXT NOT NULL CHECK (kind IN ('user','text','thinking','tool_use','tool_result','result','error')),
+  tool_name TEXT NOT NULL DEFAULT '',
+  tool_use_id TEXT NOT NULL DEFAULT '',
+  is_error BOOLEAN NOT NULL DEFAULT FALSE,
+  summary TEXT NOT NULL DEFAULT '',
+  detail TEXT NOT NULL DEFAULT '',
+  metadata JSONB,
+  input_tokens INT NOT NULL DEFAULT 0,
+  output_tokens INT NOT NULL DEFAULT 0,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS idx_chat_msgs_session ON chat_messages (session_id, id);
+CREATE INDEX IF NOT EXISTS idx_chat_msgs_task ON chat_messages (task_id, id);
+CREATE INDEX IF NOT EXISTS idx_chat_sessions_task ON chat_sessions (task_id, id DESC);
+DROP TRIGGER IF EXISTS trg_chat_sessions_upd ON chat_sessions;
+CREATE TRIGGER trg_chat_sessions_upd BEFORE UPDATE ON chat_sessions FOR EACH ROW EXECUTE FUNCTION touch_updated_at();
+
+-- ===== Contract 5: side questions (/btw) =====
+CREATE TABLE IF NOT EXISTS chat_side_questions (
+  id BIGSERIAL PRIMARY KEY,
+  session_id BIGINT NOT NULL REFERENCES chat_sessions(id) ON DELETE CASCADE,
+  task_id BIGINT NOT NULL REFERENCES tasks(id) ON DELETE CASCADE,
+  client_request_id TEXT NOT NULL,
+  question TEXT NOT NULL,
+  answer TEXT NOT NULL DEFAULT '',
+  status TEXT NOT NULL DEFAULT 'running' CHECK (status IN ('running','completed','failed','cancelled','interrupted')),
+  error TEXT NOT NULL DEFAULT '',
+  model TEXT NOT NULL DEFAULT '',
+  context_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  input_tokens INT NOT NULL DEFAULT 0,
+  output_tokens INT NOT NULL DEFAULT 0,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  finished_at TIMESTAMPTZ,
+  UNIQUE (session_id, client_request_id)
+);
+CREATE INDEX IF NOT EXISTS idx_side_q_session ON chat_side_questions (session_id, id);
+CREATE UNIQUE INDEX IF NOT EXISTS uq_side_q_running ON chat_side_questions (session_id) WHERE status = 'running';

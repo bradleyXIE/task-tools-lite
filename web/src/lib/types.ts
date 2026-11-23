@@ -134,3 +134,79 @@ export interface Asset {
   attrs: Record<string, unknown>; tested: boolean; created_at: string;
 }
 export interface ReportData { markdown: string; generated_at: string }
+
+/* ---- Review chat (CONTRACT4) ---- */
+export type MentionKind = "goal" | "finding" | "fact" | "asset" | "event";
+
+export interface ChatSession {
+  id: string;
+  task_id: string;
+  seq: number;
+  title: string;
+  created_at: string;
+  updated_at: string;
+  messages: number;
+  turns: number;
+  input_tokens: number;
+  output_tokens: number;
+  running: boolean;
+}
+export interface ChatSessionsData {
+  sessions: ChatSession[];
+  current: string | null;
+  totals: { input_tokens: number; output_tokens: number };
+}
+
+export type ChatKind = "user" | "text" | "thinking" | "tool_use" | "tool_result" | "result" | "error";
+export interface ChatMention { kind: MentionKind; id: string; label: string }
+export interface ChatMessage {
+  id: string;
+  session_id: string;
+  turn: number;
+  step: number | null;
+  kind: ChatKind;
+  tool_name: string;
+  tool_use_id: string;
+  is_error: boolean;
+  summary: string;
+  detail: string;
+  detail_truncated: boolean;
+  metadata: { llm_text?: string; mentions?: ChatMention[] } | null;
+  input_tokens: number;
+  output_tokens: number;
+  created_at: string;
+}
+export interface ChatMessagesPage { messages: ChatMessage[]; has_more: boolean; last_id: string }
+export interface ChatStatus {
+  available: boolean;
+  reason: string | null;
+  running: boolean;
+  session_id: string | null;
+  started_at: string | null;
+  model: { format: string; name: string } | null;
+}
+export interface ChatSendResult { status: string; session_id: string; message_id: string }
+export interface MentionItem { kind: MentionKind; id: string; label: string; description: string }
+export interface MentionsPage { items: MentionItem[]; next_cursor: string | null }
+
+/* ---- Side questions, `/btw` (CONTRACT5) ---- */
+export type SideStatus = "running" | "completed" | "failed" | "cancelled" | "interrupted";
+export interface SideQuestion {
+  id: string;
+  session_id: string;
+  task_id: string;
+  client_request_id: string;
+  question: string;
+  answer: string;
+  status: SideStatus;
+  error: string;
+  /** The model that answered. */
+  model: string;
+  /** When the context snapshot of the main conversation was taken. */
+  context_at: string;
+  input_tokens: number;
+  output_tokens: number;
+  created_at: string;
+  finished_at: string | null;
+}
+export interface SideQuestionsPage { items: SideQuestion[]; has_more: boolean; running: boolean }

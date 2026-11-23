@@ -4,15 +4,14 @@ import { useRouter, useSearchParams, usePathname } from "next/navigation";
 import { Suspense, useCallback, useRef, type KeyboardEvent } from "react";
 import { useState } from "react";
 import { api, errMsg } from "@/lib/api";
-import { duration, time } from "@/lib/format";
 import { usePoll } from "@/lib/usePoll";
-import { Button, Card, ErrorNote, Loading, StatusBadge } from "../ui";
+import { ChatBridgeProvider, useChatBridgeValue } from "../chat/ChatBridge";
+import { Button, ErrorNote, Loading, StatusBadge } from "../ui";
 import { FindingsTab } from "./FindingsTab";
 import { GraphTab } from "./GraphTab";
 import { OverviewTab } from "./OverviewTab";
 import { ReportTab } from "./ReportTab";
 import { SessionsTab } from "./SessionsTab";
-import { Stat, Tokens } from "./shared";
 
 const TABS = [
   { key: "overview", label: "Overview" },
@@ -22,11 +21,13 @@ const TABS = [
   { key: "report", label: "Report" },
 ] as const;
 type TabKey = (typeof TABS)[number]["key"];
+/** Tabs whose content sizes itself to the panel instead of scrolling. */
+const FILL = new Set<TabKey>(["sessions", "graph"]);
 
 export function TaskShell({ id }: { id: string }) {
   return (
     <Suspense fallback={<Loading />}>
-      <Shell id={id} />
+      <Shell key={id} id={id} />
     </Suspense>
   );
 }
@@ -43,11 +44,13 @@ function Shell({ id }: { id: string }) {
   const hints = usePoll(() => api.tasks.hints(id), 4000, [id]);
   const sessions = usePoll(() => api.tasks.sessions(id), task.data?.status === "running" ? 3000 : 0, [id, task.data?.status]);
   const [actionError, setActionError] = useState("");
+  const bridge = useChatBridgeValue(id, setActionError);
   const tabRefs = useRef<Record<string, HTMLButtonElement | null>>({});
 
   const setTab = useCallback((k: TabKey) => {
     const sp = new URLSearchParams(params.toString());
     if (k === "overview") sp.delete("tab"); else sp.set("tab", k);
+    if (k !== "sessions") sp.delete("session");
     const q = sp.toString();
     router.replace(q ? `${pathname}?${q}` : pathname, { scroll: false });
   }, [params, pathname, router]);
@@ -71,68 +74,74 @@ function Shell({ id }: { id: string }) {
     tabRefs.current[TABS[n].key]?.focus();
   }
 
-  if (task.loading && !task.data) return <Loading />;
-  if (!task.data) return <ErrorNote message={task.error || "Task not found"} />;
+  if (task.loading && !task.data) return <div className="p-6"><Loading /></div>;
+  if (!task.data) return <div className="p-6"><ErrorNote message={task.error || "Task not found"} /></div>;
   const t = task.data;
   const terminal = ["done", "failed", "timeout"].includes(t.status);
   const totals = sessions.data?.totals;
 
   return (
-    <div className="space-y-4">
-      <Link href="/tasks" className="text-sm text-muted hover:text-fg">← All tasks</Link>
-      <Card className="space-y-3">
-        <div className="flex flex-wrap items-center gap-3">
-          <h1 className="mr-auto min-w-0 break-words text-xl font-semibold tracking-tight">{t.name || `Task ${t.id}`}</h1>
-          <StatusBadge status={t.status} />
-          {!terminal && t.status === "paused" && <Button onClick={() => act(() => api.tasks.control(id, "resume"))}>Resume</Button>}
-          {!terminal && t.status === "running" && <Button onClick={() => act(() => api.tasks.control(id, "pause"))}>Pause</Button>}
+    <ChatBridgeProvider value={bridge}>
+      <div className="flex min-h-0 flex-1 flex-col">
+        {/* One compact row: breadcrumb + status on the left, tabs right after it, controls at the far end. */}
+        <header className="no-print mx-auto w-full max-w-7xl shrink-0 px-4 lg:px-6">
+          <div className="flex flex-wrap items-center gap-x-4 border-b border-line">
+            <div className="flex h-10 min-w-0 max-w-full items-center gap-2 text-sm sm:max-w-[26rem]">
+              <Link href="/tasks" className="shrink-0 text-muted hover:text-fg">Tasks</Link>
+              <span aria-hidden className="text-line">/</span>
+              <h1 className="min-w-0 truncate font-semibold" title={t.goal}>{t.name || `Task ${t.id}`}</h1>
+              <StatusBadge status={t.status} />
+            </div>
+            <span aria-hidden className="hidden h-4 w-px bg-line sm:block" />
+            <div role="tablist" aria-label="Task sections" onKeyDown={onKey} className="-mb-px flex min-w-0 overflow-x-auto max-sm:order-last max-sm:basis-full">
+              {TABS.map((x) => {
+                const sel = x.key === tab;
+                return (
+                  <button
+                    key={x.key}
+                    ref={(el) => { tabRefs.current[x.key] = el; }}
+                    role="tab"
+                    id={`tab-${x.key}`}
+                    aria-selected={sel}
+                    aria-controls={`panel-${x.key}`}
+                    tabIndex={sel ? 0 : -1}
+                    onClick={() => setTab(x.key)}
+                    className={`h-10 whitespace-nowrap border-b-2 px-2.5 text-[13px] font-medium transition ${sel ? "border-accent text-fg" : "border-transparent text-muted hover:text-fg"}`}
+                  >
+                    {x.label}
+                  </button>
+                );
+              })}
+            </div>
+            <div className="ml-auto flex items-center gap-2">
+              {t.pause_reason && t.status === "paused" && <span className="hidden max-w-[16rem] truncate text-xs text-amber-700 md:inline dark:text-amber-300" title={t.pause_reason}>Paused: {t.pause_reason}</span>}
+              {!terminal && t.status === "paused" && <Button className="!px-2.5 !py-1 text-xs" variant="primary" onClick={() => act(() => api.tasks.control(id, "resume"))}>Resume</Button>}
+              {!terminal && t.status === "running" && <Button className="!px-2.5 !py-1 text-xs" onClick={() => act(() => api.tasks.control(id, "pause"))}>Pause</Button>}
+            </div>
+          </div>
+          {(actionError || task.error) && <div className="pt-2"><ErrorNote message={actionError || task.error} /></div>}
+        </header>
+
+        {/* The panel takes the rest of the screen; full-height tabs (sessions, graph) fill it, the others scroll inside it. */}
+        <div
+          role="tabpanel"
+          id={`panel-${tab}`}
+          aria-labelledby={`tab-${tab}`}
+          tabIndex={-1}
+          className={`min-h-0 flex-1 py-4 ${FILL.has(tab) ? "flex flex-col overflow-y-auto md:overflow-hidden" : "overflow-y-auto"}`}
+        >
+          {/* Centred column: content keeps a readable width instead of spanning the whole screen. */}
+          <div className={`mx-auto w-full max-w-7xl px-4 lg:px-6 ${FILL.has(tab) ? "flex min-h-0 flex-1 flex-col" : ""}`}>
+          {tab === "overview" && (
+            <OverviewTab task={t} totals={totals} goals={goals.data} hints={hints.data} loadingGoals={goals.loading} loadingHints={hints.loading} terminal={terminal} act={act} />
+          )}
+          {tab === "sessions" && <SessionsTab task={t} sessions={sessions.data} sessionsError={sessions.error} />}
+          {tab === "graph" && <GraphTab task={t} />}
+          {tab === "findings" && <FindingsTab task={t} />}
+          {tab === "report" && <ReportTab task={t} />}
+          </div>
         </div>
-        <p className="whitespace-pre-wrap text-sm">{t.goal}</p>
-        {t.description && <p className="text-sm text-muted">{t.description}</p>}
-        <dl className="grid grid-cols-2 gap-3 text-xs sm:grid-cols-4">
-          <Stat k="Run time" v={duration(t.run_seconds)} />
-          <Stat k="Timeout" v={t.timeout_seconds ? duration(t.timeout_seconds) : "none"} />
-          <Stat k="Goals" v={`${t.goals_met}/${t.goals_total}`} />
-          <Stat k="Created" v={time(t.created_at)} />
-          {totals && <Stat k="Steps / tool calls" v={`${totals.steps} / ${totals.tool_calls}`} />}
-          {totals && <Stat k="Tokens" v={<Tokens input={totals.input_tokens} output={totals.output_tokens} />} />}
-          {t.pause_reason && t.status === "paused" && <Stat k="Pause reason" v={t.pause_reason} />}
-          {t.stop_reason && <Stat k="Stop reason" v={t.stop_reason} />}
-          {t.completed_at && <Stat k="Completed" v={time(t.completed_at)} />}
-        </dl>
-      </Card>
-      <ErrorNote message={actionError || task.error} />
-
-      <div role="tablist" aria-label="Task sections" onKeyDown={onKey} className="no-print flex gap-1 overflow-x-auto border-b border-line">
-        {TABS.map((x) => {
-          const sel = x.key === tab;
-          return (
-            <button
-              key={x.key}
-              ref={(el) => { tabRefs.current[x.key] = el; }}
-              role="tab"
-              id={`tab-${x.key}`}
-              aria-selected={sel}
-              aria-controls={`panel-${x.key}`}
-              tabIndex={sel ? 0 : -1}
-              onClick={() => setTab(x.key)}
-              className={`-mb-px whitespace-nowrap border-b-2 px-3 py-2 text-sm font-medium transition ${sel ? "border-accent text-fg" : "border-transparent text-muted hover:text-fg"}`}
-            >
-              {x.label}
-            </button>
-          );
-        })}
       </div>
-
-      <div role="tabpanel" id={`panel-${tab}`} aria-labelledby={`tab-${tab}`} tabIndex={0} className="outline-offset-4">
-        {tab === "overview" && (
-          <OverviewTab task={t} goals={goals.data} hints={hints.data} loadingGoals={goals.loading} loadingHints={hints.loading} terminal={terminal} act={act} />
-        )}
-        {tab === "sessions" && <SessionsTab task={t} sessions={sessions.data} sessionsError={sessions.error} />}
-        {tab === "graph" && <GraphTab task={t} />}
-        {tab === "findings" && <FindingsTab task={t} />}
-        {tab === "report" && <ReportTab task={t} />}
-      </div>
-    </div>
+    </ChatBridgeProvider>
   );
 }
