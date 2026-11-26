@@ -1,7 +1,9 @@
-import { redirect } from "next/navigation";
+import { ToolsPanel } from "@/components/ToolsPanel";
 
-// The Tools page is hidden for now (not linked from the nav). Its UI lives in components/ToolsPanel.tsx;
-// restore it by rendering <ToolsPanel /> here and adding the link back in app/layout.tsx.
 export default function ToolsPage() {
-  redirect("/tasks");
+  return (
+    <div className="mx-auto w-full max-w-7xl px-4 py-6 lg:px-6">
+      <ToolsPanel />
+    </div>
+  );
 }

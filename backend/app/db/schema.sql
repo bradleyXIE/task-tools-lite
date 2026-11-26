@@ -177,3 +177,22 @@ CREATE TABLE IF NOT EXISTS chat_side_questions (
 );
 CREATE INDEX IF NOT EXISTS idx_side_q_session ON chat_side_questions (session_id, id);
 CREATE UNIQUE INDEX IF NOT EXISTS uq_side_q_running ON chat_side_questions (session_id) WHERE status = 'running';
+
+-- App settings saved from the UI (LLM config). Keys are namespaced, e.g. 'llm.model'.
+CREATE TABLE IF NOT EXISTS app_settings (
+  key TEXT PRIMARY KEY,
+  value TEXT NOT NULL,
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+-- Reusable starting points for the New task form.
+CREATE TABLE IF NOT EXISTS task_templates (
+  id BIGSERIAL PRIMARY KEY,
+  name TEXT NOT NULL UNIQUE,
+  description TEXT NOT NULL DEFAULT '',
+  goal TEXT NOT NULL,
+  goals JSONB NOT NULL DEFAULT '[]'::jsonb,
+  timeout_seconds INT NOT NULL DEFAULT 0 CHECK (timeout_seconds >= 0),
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);

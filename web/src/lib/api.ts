@@ -1,7 +1,8 @@
 import type {
   Asset, ChatMessage, ChatMessagesPage, ChatSendResult, ChatSession, ChatSessionsData, ChatStatus,
   Fact, Finding, GraphData, MentionKind, MentionsPage, ReportData, SessionsData, SideQuestion, SideQuestionsPage,
-  Goal, Hint, NewTask, NewTool, Task, TaskEvent, Tool, ToolCallResult,
+  Goal, Hint, LlmSettings, LlmSettingsPatch, LlmTestResult, NewTask, NewTemplate, NewTool, Task, TaskEvent,
+  TaskTemplate, Tool, ToolCallResult,
 } from "./types";
 
 export class ApiError extends Error {
@@ -124,6 +125,18 @@ export const api = {
     /** Stops a running answer and deletes every side question of the session. */
     clearSide: (taskId: string, sid: string) =>
       req<{ ok: boolean; deleted: number }>(`/tasks/${taskId}/chat/sessions/${sid}/side-questions`, { method: "DELETE" }),
+  },
+  templates: {
+    list: () => req<{ templates: TaskTemplate[] }>("/templates").then((r) => r.templates),
+    create: (t: NewTemplate) => req<TaskTemplate>("/templates", { method: "POST", body: body(t) }),
+    update: (id: string, p: Partial<NewTemplate>) =>
+      req<TaskTemplate>(`/templates/${id}`, { method: "PATCH", body: body(p) }),
+    remove: (id: string) => req<{ ok: boolean }>(`/templates/${id}`, { method: "DELETE" }),
+  },
+  settings: {
+    llm: () => req<LlmSettings>("/settings/llm"),
+    saveLlm: (p: LlmSettingsPatch) => req<LlmSettings>("/settings/llm", { method: "PUT", body: body(p) }),
+    testLlm: () => req<LlmTestResult>("/settings/llm/test", { method: "POST" }),
   },
   tools: {
     list: () => req<{ tools: Tool[] }>("/tools").then((r) => r.tools),

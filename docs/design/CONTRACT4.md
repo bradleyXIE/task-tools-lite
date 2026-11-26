@@ -71,7 +71,7 @@ A turn is "settled" when its last row has `kind='result'`.
 - ChatMessage: `{id, session_id, turn, step:int|null, kind, tool_name, tool_use_id, is_error, summary, detail, detail_truncated:bool, metadata:object|null, input_tokens, output_tokens, created_at}`
   - In list responses `detail` of `tool_use`, `tool_result`, `thinking` is cut to 8000 chars (`detail_truncated:true`); all other kinds are never cut.
 - ChatStatus: `{available:bool, reason:string|null, running:bool, session_id:string|null, started_at:string|null, model:{format:string, name:string}|null}`
-  (`reason` e.g. "LLM_API_KEY is not set"; model info only when available; never any key or URL).
+  (`reason` e.g. "No LLM API key is configured"; model info only when available; never any key or URL).
 - MentionItem: `{kind, id:string, label, description}`
 
 ## Endpoints (all under `/api/tasks/{task_id}`; owner A unless noted)
@@ -83,7 +83,7 @@ A turn is "settled" when its last row has `kind='result'`.
   `?before_id=N&limit=200` returns the page just older than N (ascending). With neither parameter: the latest 200 (ascending, `has_more` = older exist).
 - `GET /chat/sessions/{sid}/messages/{mid}` -> full ChatMessage (no truncation).
 - `POST /chat` `{message, session_id?}` -> 202 `{status:"accepted", session_id, message_id}`.
-  Errors: 400 empty/whitespace or >20000 chars or mention problems (`{detail}`), 404 task/session, 409 `{detail:"The review agent is still working on the previous message"}`, 503 `{detail:"LLM is not configured (set LLM_API_KEY)"}`.
+  Errors: 400 empty/whitespace or >20000 chars or mention problems (`{detail}`), 404 task/session, 409 `{detail:"The review agent is still working on the previous message"}`, 503 `{detail:"LLM is not configured (add an API key on the Settings page or set LLM_API_KEY)"}`.
   No `session_id` -> use the current session, creating "Session #1" if none. The user row is persisted BEFORE the response. If the session has no title, set it to the first line of the message (max 40 chars, "..." when cut).
 - `GET /chat/status` -> ChatStatus. `POST /chat/stop` -> `{status:"stopping"|"idle"}`.
 - `GET /chat/mentions?kind=&q=&cursor=` -> `{items:[MentionItem], next_cursor:string|null}` (owner B; `kind` required; 400 on unknown kind).

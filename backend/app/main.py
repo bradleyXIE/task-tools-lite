@@ -10,7 +10,10 @@ from app.chat import router as chat_router
 from app.chat import side as chat_side
 from app.chat import side_router as chat_side_router
 from app.db.pool import close_db, init_db
+from app import llmconf
+from app import settings_router
 from app.tasks import router as tasks_router
+from app.tasks import templates as templates_router
 from app.tasks.service import TaskError
 
 log = logging.getLogger("app")
@@ -30,6 +33,10 @@ def _optional(module: str):
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     pool = await init_db()
+    try:  # LLM settings saved from the UI override the LLM_* environment
+        await llmconf.load(pool)
+    except Exception:
+        log.exception("loading LLM settings failed")
     try:  # chat turns that were running when the server stopped get a closing result row
         await chat_manager.recover_interrupted(pool)
     except Exception:
@@ -64,6 +71,8 @@ async def lifespan(app: FastAPI):
 
 app = FastAPI(title="task-tools-lite", lifespan=lifespan)
 app.include_router(tasks_router.router)
+app.include_router(templates_router.router)
+app.include_router(settings_router.router)
 app.include_router(chat_router.router)
 app.include_router(chat_side_router.router)
 _tools = _optional("app.tools.router")

@@ -16,7 +16,8 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
           <nav className="flex h-11 items-center gap-6 border-b border-line text-sm">
             <Link href="/tasks" className="font-semibold tracking-tight">Task Tools</Link>
             <Link href="/tasks" className="text-muted hover:text-fg">Tasks</Link>
-            {/* Tools page is hidden for now; the route redirects to /tasks. */}
+            <Link href="/tools" className="text-muted hover:text-fg">Tools</Link>
+            <Link href="/settings" className="ml-auto text-muted hover:text-fg">Settings</Link>
           </nav>
         </header>
         <main className="flex min-h-0 flex-1 flex-col overflow-y-auto">{children}</main>

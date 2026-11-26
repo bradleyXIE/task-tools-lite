@@ -51,7 +51,7 @@ CREATE UNIQUE INDEX IF NOT EXISTS uq_side_q_running ON chat_side_questions (sess
 - `POST /side-questions` `{question, client_request_id}` -> **202** SideQuestion (new, status `running`).
   - `question`: trimmed, 1..4000 chars; `client_request_id`: `[A-Za-z0-9._:-]{1,128}` -> else 400 `{detail}`; mention problems -> 400.
   - Idempotent: same `client_request_id` + same question -> **200** with the existing row; same id + different question -> 409.
-  - 409 `{detail:"A side question is already being answered in this session"}` when one is running; 429 `{detail:"Too many side questions are running; try again shortly"}` when 4 run globally; 503 `{detail:"LLM is not configured (set LLM_API_KEY)"}`; 404 unknown task/session.
+  - 409 `{detail:"A side question is already being answered in this session"}` when one is running; 429 `{detail:"Too many side questions are running; try again shortly"}` when 4 run globally; 503 `{detail:"LLM is not configured (add an API key on the Settings page or set LLM_API_KEY)"}`; 404 unknown task/session.
 - `DELETE /side-questions` -> `{ok:true, deleted:int}`: cancels a running one and deletes all rows of the session.
 - `POST /side-questions/{qid}/cancel` -> `{cancelled:bool}` (true only if it was running; status becomes `cancelled`).
 - Deleting a chat session (existing endpoint) must also cancel its running side question first.

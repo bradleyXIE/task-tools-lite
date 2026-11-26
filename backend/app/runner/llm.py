@@ -8,10 +8,11 @@ The runner always speaks Anthropic-style blocks; the openai path translates both
 `call()` always returns {content:[{type:text|tool_use,...}], stop_reason}.
 """
 import json
-import os
 from typing import Any
 
 import httpx
+
+from app import llmconf
 
 
 class LLMError(Exception):
@@ -26,10 +27,9 @@ def _int(v: Any) -> int:
 
 
 def _cfg() -> tuple[str, str, str, str]:
-    fmt = (os.environ.get("LLM_FORMAT") or "anthropic").strip().lower()
-    default = "https://api.openai.com/v1" if fmt == "openai" else "https://api.anthropic.com"
-    base = (os.environ.get("LLM_BASE_URL") or default).rstrip("/")
-    return fmt, base, os.environ.get("LLM_API_KEY", ""), os.environ.get("LLM_MODEL", "claude-sonnet-5-5")
+    """Settings saved in the UI win over the LLM_* environment (see app.llmconf)."""
+    c = llmconf.current()
+    return c["format"], c["base_url"], c["api_key"], c["model"]
 
 
 async def _post(url: str, headers: dict, body: dict) -> dict:

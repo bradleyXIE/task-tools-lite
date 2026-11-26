@@ -210,3 +210,40 @@ export interface SideQuestion {
   finished_at: string | null;
 }
 export interface SideQuestionsPage { items: SideQuestion[]; has_more: boolean; running: boolean }
+
+export type LlmFormat = "anthropic" | "openai";
+export type LlmSource = "settings" | "env" | "default";
+
+/** GET /api/settings/llm. Never contains the API key itself. */
+export interface LlmSettings {
+  format: LlmFormat;
+  base_url: string;
+  model: string;
+  api_key_set: boolean;
+  sources: Record<"format" | "base_url" | "model" | "api_key", LlmSource>;
+  saved: Record<"format" | "base_url" | "model" | "api_key", boolean>;
+}
+
+/** PUT body: omitted = unchanged, "" = remove the saved value (fall back to env). */
+export type LlmSettingsPatch = Partial<{ format: LlmFormat | ""; base_url: string; model: string; api_key: string }>;
+
+export interface LlmTestResult {
+  ok: boolean;
+  error?: string;
+  tool_calling?: boolean;
+  model?: string;
+  usage?: { input_tokens: number; output_tokens: number };
+}
+
+export interface TaskTemplate {
+  id: string;
+  name: string;
+  description: string;
+  goal: string;
+  goals: string[];
+  timeout_seconds: number;
+  created_at: string;
+  updated_at: string;
+}
+
+export type NewTemplate = Omit<TaskTemplate, "id" | "created_at" | "updated_at">;

@@ -1,13 +1,13 @@
 """Owns one asyncio task per running task; wires into app.tasks.hooks."""
 import asyncio
 import inspect
-import os
 
 _running: dict[int, asyncio.Task] = {}
 
 
 def enabled() -> bool:
-    return bool(os.environ.get("LLM_API_KEY"))
+    from app import llmconf
+    return llmconf.available()
 
 
 async def _pool():

@@ -136,7 +136,8 @@ def _timeout() -> float:
 
 
 def _model_name() -> str:
-    return os.environ.get("LLM_MODEL") or "claude-sonnet-5-5"
+    from app import llmconf
+    return llmconf.current()["model"]
 
 
 def _clip(text: Any, cap: int) -> str:

@@ -24,7 +24,7 @@ from app.tasks import service as task_svc
 log = logging.getLogger("app.chat")
 
 BUSY_MESSAGE = "The review agent is still working on the previous message"
-NO_LLM_MESSAGE = "LLM is not configured (set LLM_API_KEY)"
+NO_LLM_MESSAGE = "LLM is not configured (add an API key on the Settings page or set LLM_API_KEY)"
 STEP_LIMIT_TEXT = "I reached the step limit for one message. Ask me to continue."
 RESTART_NOTE = "Turn interrupted by a server restart"
 _SECRETS = (re.compile(r"(?i)(x-api-key|authorization|api[_-]?key)\s*[:=]\s*\S+"),
@@ -80,7 +80,8 @@ _start_locks: dict[int, asyncio.Lock] = {}
 
 # ------------------------------------------------------------------ public state API
 def llm_available() -> bool:
-    return bool(os.environ.get("LLM_API_KEY"))
+    from app import llmconf
+    return llmconf.available()
 
 
 def is_busy(task_id: int) -> bool:
@@ -101,10 +102,11 @@ def status(task_id: int) -> dict:
     """ChatStatus DTO. Never contains a key or a URL."""
     ok = llm_available()
     slot = _slots.get(int(task_id))
-    fmt = (os.environ.get("LLM_FORMAT") or "anthropic").strip().lower()
-    return {"available": ok, "reason": None if ok else "LLM_API_KEY is not set", "running": slot is not None,
+    from app import llmconf
+    cfg = llmconf.current()
+    return {"available": ok, "reason": None if ok else "No LLM API key is configured", "running": slot is not None,
             "session_id": str(slot.session_id) if slot else None, "started_at": slot.started_at if slot else None,
-            "model": {"format": fmt, "name": os.environ.get("LLM_MODEL") or "claude-sonnet-5-5"} if ok else None}
+            "model": {"format": cfg["format"], "name": cfg["model"]} if ok else None}
 
 
 async def start_turn(pool: Any, task_id: int, session_id: int, raw_text: str, llm_text: str,
@@ -199,7 +201,8 @@ def _int(v: Any) -> int:
 def _safe_error(e: BaseException) -> str:
     """Error text for a row: no keys or auth headers, at most 500 characters."""
     msg = str(e) if isinstance(e, (LLMError, task_svc.TaskError, _TurnError)) else f"{type(e).__name__}: {e}"
-    key = os.environ.get("LLM_API_KEY", "")
+    from app import llmconf
+    key = llmconf.current()["api_key"]
     if len(key) >= 6:
         msg = msg.replace(key, "***")
     for pat in _SECRETS:

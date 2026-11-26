@@ -385,7 +385,7 @@ async def test_503_without_an_llm_key(client, pool, monkeypatch):
     tid = await make_task(pool)
     sid = await new_session(client, tid)
     r = await ask(client, tid, sid)
-    assert r.status_code == 503 and r.json() == {"detail": "LLM is not configured (set LLM_API_KEY)"}
+    assert r.status_code == 503 and r.json() == {"detail": "LLM is not configured (add an API key on the Settings page or set LLM_API_KEY)"}
     assert await items(client, tid, sid) == {"items": [], "has_more": False, "running": False}  # reading still works
 
 

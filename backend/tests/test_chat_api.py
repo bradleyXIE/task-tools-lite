@@ -250,10 +250,10 @@ async def test_503_when_llm_is_not_configured(client, pool, monkeypatch):
     monkeypatch.delenv("LLM_API_KEY", raising=False)
     tid = await make_task(pool)
     r = await send(client, tid, "hello")
-    assert r.status_code == 503 and r.json() == {"detail": "LLM is not configured (set LLM_API_KEY)"}
+    assert r.status_code == 503 and r.json() == {"detail": "LLM is not configured (add an API key on the Settings page or set LLM_API_KEY)"}
     assert (await client.get(url(tid, "/sessions"))).json()["sessions"] == []
     st = (await client.get(url(tid, "/status"))).json()
-    assert st["available"] is False and st["reason"] == "LLM_API_KEY is not set" and st["model"] is None
+    assert st["available"] is False and st["reason"] == "No LLM API key is configured" and st["model"] is None
     # reading and managing sessions still works without a key
     assert (await client.post(url(tid, "/sessions"))).status_code == 201
 
@@ -324,7 +324,7 @@ async def test_status_shape_never_leaks_key_or_url(client, pool, fake_llm, monke
     assert (await client.get(url(tid, "/status"))).json()["model"] == {"format": "openai", "name": "test-model-1"}
     monkeypatch.delenv("LLM_API_KEY")
     r = await client.get(url(tid, "/status"))
-    assert r.json() == {"available": False, "reason": "LLM_API_KEY is not set", "running": False, "session_id": None,
+    assert r.json() == {"available": False, "reason": "No LLM API key is configured", "running": False, "session_id": None,
                         "started_at": None, "model": None}
 
 

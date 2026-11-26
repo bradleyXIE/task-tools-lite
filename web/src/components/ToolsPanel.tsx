@@ -16,6 +16,15 @@ export function ToolsPanel() {
   const [actionError, setActionError] = useState("");
   const [showForm, setShowForm] = useState(false);
   const [testing, setTesting] = useState<Tool | null>(null);
+  const [q, setQ] = useState("");
+  const [kind, setKind] = useState<"" | "builtin" | "custom">("");
+  const [state, setState] = useState<"" | "on" | "off">("");
+  const needle = q.trim().toLowerCase();
+  const shown = (data ?? []).filter((t) =>
+    (!needle || t.name.toLowerCase().includes(needle) || t.description.toLowerCase().includes(needle)) &&
+    (!kind || (kind === "builtin" ? t.kind === "builtin" : t.kind !== "builtin")) &&
+    (!state || (state === "on" ? t.enabled : !t.enabled)));
+  const enabledCount = (data ?? []).filter((t) => t.enabled).length;
 
   async function act(fn: () => Promise<unknown>) {
     setActionError("");
@@ -25,11 +34,27 @@ export function ToolsPanel() {
   return (
     <div className="space-y-4">
       <div className="flex items-center gap-3">
-        <h1 className="mr-auto text-xl font-semibold tracking-tight">Tools</h1>
+        <div className="mr-auto">
+          <h1 className="text-xl font-semibold tracking-tight">Tools</h1>
+          {data && <p className="text-xs text-muted tabular-nums">{enabledCount} of {data.length} enabled. The agent sees only enabled tools, re-read every step.</p>}
+        </div>
         <Button variant="primary" onClick={() => setShowForm((v) => !v)}>{showForm ? "Close" : "New custom tool"}</Button>
       </div>
       {showForm && <Card><NewToolForm onCreated={() => { setShowForm(false); reload(); }} /></Card>}
       <ErrorNote message={actionError || error} />
+      {!!data?.length && (
+        <div className="flex flex-wrap items-center gap-2">
+          <input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search name or description"
+            aria-label="Search tools" className={`${inputCls} !w-64`} />
+          <select aria-label="Filter by kind" value={kind} onChange={(e) => setKind(e.target.value as typeof kind)} className={`${inputCls} !w-auto`}>
+            <option value="">All kinds</option><option value="builtin">Built-in</option><option value="custom">Custom (http / script)</option>
+          </select>
+          <select aria-label="Filter by state" value={state} onChange={(e) => setState(e.target.value as typeof state)} className={`${inputCls} !w-auto`}>
+            <option value="">Enabled and disabled</option><option value="on">Enabled</option><option value="off">Disabled</option>
+          </select>
+          <span className="text-xs text-muted tabular-nums">{shown.length} shown</span>
+        </div>
+      )}
 
       {loading && !data ? <Loading /> : !data?.length ? <Empty>No tools registered.</Empty> : (
         <div className="overflow-x-auto rounded-lg border border-line bg-surface">
@@ -38,7 +63,7 @@ export function ToolsPanel() {
               <tr><th className="p-3 font-medium">Name</th><th className="p-3 font-medium">Kind</th><th className="p-3 font-medium">Description</th><th className="p-3 font-medium">Enabled</th><th className="p-3" /></tr>
             </thead>
             <tbody className="divide-y divide-line">
-              {data.map((t) => <ToolRow key={t.id} t={t} act={act} onTest={() => setTesting(t)} />)}
+              {shown.map((t) => <ToolRow key={t.id} t={t} act={act} onTest={() => setTesting(t)} />)}
             </tbody>
           </table>
         </div>

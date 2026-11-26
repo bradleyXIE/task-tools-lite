@@ -657,10 +657,11 @@ async def _add_hint(ctx: ToolContext, a: dict) -> Any:
 
 # ---------------------------------------------------------------- LLM profiles
 async def _list_llm_profiles(ctx: ToolContext, a: dict) -> Any:
-    model = os.environ.get("LLM_MODEL", "claude-sonnet-5-5")
-    base = os.environ.get("LLM_BASE_URL", "") or "https://api.anthropic.com"
+    from app import llmconf
+    cfg = llmconf.current()
+    model, base = cfg["model"], cfg["base_url"]
     host = urlparse(base).netloc or base
-    return {"profiles": [{"id": "default", "name": "default", "model": model, "format": "anthropic",
+    return {"profiles": [{"id": "default", "name": "default", "model": model, "format": cfg["format"],
                           "base_host": host, "is_active": True}]}
 
 
