@@ -1,5 +1,5 @@
 "use client";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { api, errMsg } from "@/lib/api";
 import { usePoll } from "@/lib/usePoll";
 import type { Tool, ToolCallResult } from "@/lib/types";
@@ -68,7 +68,7 @@ export function ToolsPanel() {
           </table>
         </div>
       )}
-      {testing && <TestPanel tool={testing} onClose={() => setTesting(null)} />}
+      {testing && <TestPanel key={testing.id} tool={testing} onClose={() => setTesting(null)} />}
     </div>
   );
 }
@@ -109,8 +109,28 @@ function ToolRow({ t, act, onTest }: { t: Tool; act: (fn: () => Promise<unknown>
   );
 }
 
+/** Skeleton args from the input schema: one placeholder per required property, so the user edits instead of typing JSON. */
+function exampleArgs(schema: Record<string, unknown>): string {
+  const props = (schema.properties ?? {}) as Record<string, { type?: string | string[]; enum?: unknown[]; default?: unknown }>;
+  const required = Array.isArray(schema.required) ? (schema.required as string[]) : [];
+  const blank: Record<string, unknown> = { string: "", integer: 0, number: 0, boolean: false, array: [], object: {} };
+  const out: Record<string, unknown> = {};
+  for (const k of required) {
+    const p = props[k] ?? {};
+    const t = Array.isArray(p.type) ? p.type[0] : p.type;
+    out[k] = p.default !== undefined ? p.default : p.enum?.length ? p.enum[0] : t && t in blank ? blank[t] : null;
+  }
+  return JSON.stringify(out, null, 2);
+}
+
+/** Right-hand drawer, so it opens where the user is looking instead of below a long table. */
 function TestPanel({ tool, onClose }: { tool: Tool; onClose: () => void }) {
-  const [args, setArgs] = useState("{}");
+  const [args, setArgs] = useState(() => exampleArgs(tool.input_schema));
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") onClose(); };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [onClose]);
   const [taskId, setTaskId] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -125,16 +145,20 @@ function TestPanel({ tool, onClose }: { tool: Tool; onClose: () => void }) {
   }
 
   return (
-    <Card className="space-y-3">
+    <div className="fixed inset-0 z-40 flex justify-end">
+    <button type="button" aria-label="Close test panel" onClick={onClose} className="absolute inset-0 bg-black/30" />
+    <aside role="dialog" aria-modal="true" aria-label={`Test call: ${tool.name}`}
+      className="relative flex h-full w-[34rem] max-w-full flex-col gap-3 overflow-y-auto border-l border-line bg-surface p-4 shadow-xl">
       <div className="flex items-center gap-3">
         <h2 className="mr-auto text-sm font-semibold">Test call: <code>{tool.name}</code></h2>
         <Button onClick={onClose}>Close</Button>
       </div>
+      <p className="text-xs text-muted">{tool.description}</p>
       <details className="text-xs text-muted">
         <summary className="cursor-pointer">Input schema</summary>
         <pre className="mt-1 overflow-auto rounded bg-line/40 p-2 font-mono">{JSON.stringify(tool.input_schema, null, 2)}</pre>
       </details>
-      <Field label="Args (JSON)"><textarea rows={4} value={args} onChange={(e) => setArgs(e.target.value)} className={`${inputCls} font-mono`} spellCheck={false} /></Field>
+      <Field label="Args (JSON)"><textarea rows={6} value={args} onChange={(e) => setArgs(e.target.value)} className={`${inputCls} font-mono`} spellCheck={false} /></Field>
       <Field label="Task id (optional)" hint="Logs the call to that task's event log"><input value={taskId} onChange={(e) => setTaskId(e.target.value)} className={inputCls} /></Field>
       <Button variant="primary" onClick={run} disabled={busy}>{busy ? "Calling…" : "Call tool"}</Button>
       <ErrorNote message={error} />
@@ -144,7 +168,8 @@ function TestPanel({ tool, onClose }: { tool: Tool; onClose: () => void }) {
           <pre className="max-h-72 overflow-auto whitespace-pre-wrap break-words rounded bg-line/40 p-2 font-mono text-xs">{typeof result.output === "string" ? result.output : JSON.stringify(result.output, null, 2)}</pre>
         </div>
       )}
-    </Card>
+    </aside>
+    </div>
   );
 }
 
