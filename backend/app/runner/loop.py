@@ -35,6 +35,19 @@ async def _system(svc, pool, task: dict, hints: list[dict]) -> str:
     return "\n".join(parts)
 
 
+def _llm_record(text: str, usage: dict, resp: dict, content: list[dict], sent: int,
+                tools: list[dict], system: str | None) -> dict:
+    """Output of a step's `llm` event. `text` and `usage` feed the normal timeline; the rest is for the
+    verbose view: every response block (thinking, text, tool_use with ids), the stop reason, and what was
+    sent. Thinking signatures / redacted data are opaque base64, so they are dropped to keep rows small.
+    The system prompt is constant within a run, so only step 1 stores it."""
+    blocks = [{k: v for k, v in b.items() if k not in ("signature", "data")} for b in content]
+    request: dict = {"messages": sent, "tools": [t["name"] for t in tools]}
+    if system is not None:
+        request["system"] = system
+    return {"text": text, "usage": usage, "stop_reason": resp.get("stop_reason"), "content": blocks, "request": request}
+
+
 def _expired(task: dict) -> bool:
     d = task.get("deadline_at")
     return bool(d) and datetime.fromisoformat(d) <= datetime.now(timezone.utc)
@@ -73,11 +86,14 @@ async def run_task(pool, task_id: int) -> None:
             resp = await llm.call(system, messages, tools)
             step += 1
             content = resp.get("content", [])
+            sent = len(messages)  # messages in the request, before this reply is appended
             messages.append({"role": "assistant", "content": content})
             text = "\n".join(b.get("text", "") for b in content if b.get("type") == "text").strip()
             u = resp.get("usage") or {}
             usage = {"input_tokens": int(u.get("input_tokens") or 0), "output_tokens": int(u.get("output_tokens") or 0)}
-            await svc.add_event(pool, task_id, "llm", output={"text": text, "usage": usage}, run_no=run_no, step=step)
+            await svc.add_event(pool, task_id, "llm", output=_llm_record(text, usage, resp, content, sent, tools,
+                                                                         system if step == 1 else None),
+                                run_no=run_no, step=step)
             uses = [b for b in content if b.get("type") == "tool_use"]
             if not uses:
                 messages.append({"role": "user", "content": "Continue: call tools, or goal_met if the task is complete."})

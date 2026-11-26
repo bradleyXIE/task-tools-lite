@@ -132,3 +132,30 @@ def test_bash_curl_stub_then_goal_met(run, monkeypatch):
     finally:
         srv.shutdown()
         srv.server_close()
+
+
+def test_llm_event_keeps_full_response_for_verbose_view(run, monkeypatch):
+    async def go(pool):
+        from app.tasks import service as svc
+        t = await svc.create_task(pool, "verbose", "", "do it", start=False)
+        tid = int(t["id"])
+        await pool.execute("UPDATE tasks SET status='running', run_segment_started_at=now() WHERE id=$1", tid)
+        replies = iter([{"content": [
+            {"type": "thinking", "thinking": "plan it", "signature": "opaque-sig"},
+            {"type": "text", "text": "done"},
+            {"type": "tool_use", "id": "t1", "name": "goal_met", "input": {"reason": "ok"}},
+        ], "stop_reason": "tool_use", "usage": {"input_tokens": 5, "output_tokens": 7}}])
+
+        async def fake(system, messages, tools, **kw):
+            return next(replies)
+        monkeypatch.setattr(llm, "call", fake)
+        await loop.run_task(pool, tid)
+        ev = [e for e in await svc.list_events(pool, tid) if e["kind"] == "llm"][0]
+        out = ev["output"]
+        assert out["text"] == "done" and out["stop_reason"] == "tool_use"
+        assert out["content"][0] == {"type": "thinking", "thinking": "plan it"}  # signature dropped
+        assert out["content"][2]["id"] == "t1"
+        assert out["request"]["messages"] == 1 and "goal_met" in out["request"]["tools"]
+        assert out["request"]["system"]  # step 1 stores the system prompt
+        await pool.execute("DELETE FROM tasks WHERE id=$1", tid)
+    run(go)
